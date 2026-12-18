@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สุ่มโจทย์ย้ายกระป๋อง</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6478; --line:#d8dce5; --accent:#1f6f43; --bg:#f6f7f9; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Sarabun","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:18px 24px 6px; }
+  h1 { margin:0; font-size:26px; }
+  header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns: 300px 1fr; gap:20px; padding:16px 24px 32px; max-width:1200px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .settings label { display:block; margin:10px 0 4px; font-weight:600; font-size:15px; }
+  .settings input[type=number], .settings select { width:100%; padding:7px 8px; font-size:16px; border:1px solid var(--line); border-radius:8px; font-family:inherit; }
+  .settings .check { display:flex; gap:8px; align-items:center; font-weight:400; margin-top:12px; }
+  .hint { color:var(--muted); font-size:13px; margin:4px 0 0; }
+  .btn { display:inline-block; border:0; border-radius:10px; padding:12px 20px; font-size:18px; font-family:inherit; cursor:pointer; background:var(--accent); color:#fff; font-weight:700; }
+  .btn.secondary { background:#e9ecf1; color:var(--ink); font-weight:600; font-size:15px; padding:9px 14px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  .task-no { color:var(--muted); font-size:14px; margin-left:auto; }
+  .task { font-size:34px; line-height:1.55; }
+  .task .row { display:flex; align-items:baseline; gap:14px; padding:6px 0; border-bottom:1px dashed var(--line); }
+  .task .row:last-child { border-bottom:0; }
+  .task .tag { font-size:16px; color:#fff; background:var(--accent); border-radius:999px; padding:2px 12px; white-space:nowrap; }
+  .task .tag.start { background:#2b5fb4; }
+  .task .tag.end { background:#8a3d9e; }
+  .num { display:inline-block; min-width:1.4em; text-align:center; font-weight:800; color:#c0392b; }
+  .plate { font-size:17px; color:var(--muted); }
+  .err { color:#b3261e; font-size:18px; }
+  .history { margin-top:18px; }
+  .history h2 { font-size:16px; margin:0 0 6px; color:var(--muted); }
+  .history ol { margin:0; padding-left:22px; font-size:15px; color:var(--muted); }
+  .history a { color:inherit; }
+  @media print {
+    header p, .settings, .actions .btn, .history, .print-hide { display:none !important; }
+    main { display:block; padding:0; }
+    .card { border:0; }
+    body { background:#fff; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>สุ่มโจทย์ย้ายกระป๋อง</h1>
+  <p>สุ่มจุดเริ่ม ที่ตั้งกระป๋อง จุดที่ต้องนำไปวาง และจุดสิ้นสุด สำหรับตั้งโจทย์ให้นักเรียน</p>
+</header>
+<main>
+  <section class="card settings">
+    <label for="points">จำนวนจุดในสนาม</label>
+    <input id="points" type="number" min="3" max="40" value="8">
+    <label for="cans">จำนวนกระป๋อง</label>
+    <input id="cans" type="number" min="1" max="10" value="3">
+    <label for="start">จุดเริ่ม</label>
+    <select id="start"></select>
+    <label for="end">จุดสิ้นสุด</label>
+    <select id="end">
+      <option value="same">กลับจุดเริ่ม</option>
+      <option value="random">สุ่มจุดใหม่</option>
+    </select>
+    <label class="check"><input id="plate" type="checkbox" checked> สุ่มชนิดแผ่นวางวัตถุด้วย (แท่นสูง / ติดพื้น)</label>
+    <p class="hint">ทุกจุดในโจทย์ไม่ซ้ำกัน: จุดเริ่ม ที่ตั้งกระป๋อง และจุดวาง จึงต้องมีจุดในสนามอย่างน้อย 1 + 2 × จำนวนกระป๋อง</p>
+  </section>
+  <section class="card">
+    <div class="actions">
+      <button class="btn" id="go">สุ่มโจทย์</button>
+      <button class="btn secondary" id="copy">คัดลอกข้อความ</button>
+      <button class="btn secondary" onclick="window.print()">พิมพ์</button>
+      <span class="task-no" id="taskNo"></span>
+    </div>
+    <div class="task" id="task"></div>
+    <div class="history print-hide">
+      <h2>โจทย์ก่อนหน้า (คลิกเพื่อเปิดซ้ำ)</h2>
+      <ol id="history"></ol>
+    </div>
+  </section>
+</main>
+<script src="randomizer.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const history = [];
+
+  function fillStartOptions() {
+    const n = +$('points').value || 8;
+    const cur = $('start').value;
+    $('start').innerHTML = '<option value="random">สุ่ม</option>' +
+      Array.from({length:n}, (_, i) => `<option value="${i+1}">จุด ${i+1}</option>`).join('');
+    if (cur && (cur === 'random' || +cur <= n)) $('start').value = cur;
+  }
+
+  function readOptions() {
+    return {
+      points: +$('points').value,
+      cans: +$('cans').value,
+      start: $('start').value === 'random' ? null : +$('start').value,
+      endMode: $('end').value,
+      plates: $('plate').checked,
+    };
+  }
+
+  function render(task, seed) {
+    const n = v => `<span class="num">${v}</span>`;
+    let html = `<div class="row"><span class="tag start">เริ่ม</span><span>เริ่มที่ ${n(task.start)}</span></div>`;
+    task.moves.forEach((m, i) => {
+      const plate = m.plate ? ` <span class="plate">(${m.plate})</span>` : '';
+      html += `<div class="row"><span class="tag">กระป๋อง ${i+1}</span><span>กระป๋องตั้งที่จุด ${n(m.from)}${plate} ไปวาง ${n(m.to)}</span></div>`;
+    });
+    html += `<div class="row"><span class="tag end">จบ</span><span>${task.end === task.start ? 'กลับ' : 'ไปจบที่'} ${n(task.end)}</span></div>`;
+    $('task').innerHTML = html;
+    $('taskNo').textContent = 'โจทย์หมายเลข ' + seed;
+  }
+
+  function generate(seed) {
+    const opts = readOptions();
+    try {
+      const task = Randomizer.makeTask(opts, Randomizer.rng(seed));
+      render(task, seed);
+      const text = Randomizer.toText(task);
+      const query = new URLSearchParams({ s: seed, p: opts.points, c: opts.cans,
+        st: opts.start ?? 'r', e: opts.endMode, pl: opts.plates ? 1 : 0 });
+      history.unshift({ seed, text, query: query.toString() });
+      history.length = Math.min(history.length, 10);
+      $('history').innerHTML = history.slice(1).map(h =>
+        `<li><a href="?${h.query}">#${h.seed}</a>: ${h.text.replace(/\n/g, ' / ')}</li>`).join('');
+      window.history.replaceState(null, '', '?' + query.toString());
+      $('copy').dataset.text = text;
+    } catch (e) {
+      $('task').innerHTML = `<p class="err">${e.message}</p>`;
+      $('taskNo').textContent = '';
+    }
+  }
+
+  function newSeed() { return Math.floor(1000 + Math.random() * 9000); }
+
+  $('points').addEventListener('change', fillStartOptions);
+  $('go').addEventListener('click', () => generate(newSeed()));
+  $('copy').addEventListener('click', async () => {
+    const t = $('copy').dataset.text || '';
+    try { await navigator.clipboard.writeText(t); $('copy').textContent = 'คัดลอกแล้ว'; }
+    catch { prompt('คัดลอกข้อความนี้', t); }
+    setTimeout(() => $('copy').textContent = 'คัดลอกข้อความ', 1500);
+  });
+
+  // Open a shared link (?s=1234&p=8&c=3...) and show exactly that task again.
+  const q = new URLSearchParams(location.search);
+  if (q.has('p')) $('points').value = q.get('p');
+  if (q.has('c')) $('cans').value = q.get('c');
+  fillStartOptions();
+  if (q.has('st') && q.get('st') !== 'r') $('start').value = q.get('st');
+  if (q.has('e')) $('end').value = q.get('e');
+  if (q.has('pl')) $('plate').checked = q.get('pl') === '1';
+  generate(q.has('s') ? +q.get('s') : newSeed());
+</script>
+</body>
+</html>
